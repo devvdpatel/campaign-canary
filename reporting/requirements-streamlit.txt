@@ -1,0 +1,14 @@
+# Streamlit quick-view dependencies — installed into a SEPARATE virtualenv from
+# the main project (.venv-streamlit), because dbt-core 1.10 pins protobuf>=6 while
+# Streamlit pins protobuf<6. The dashboard is a standalone process that only reads
+# the DuckDB warehouse file, so a separate env is clean.
+#
+# One-time setup (VS Code integrated terminal, from the project root):
+#     python3 -m venv .venv-streamlit
+#     .venv-streamlit/bin/pip install -r reporting/requirements-streamlit.txt
+# Run:
+#     .venv-streamlit/bin/streamlit run reporting/streamlit_app.py
+streamlit==1.41.1
+duckdb==1.4.5
+pandas==2.2.3
+altair==5.5.0

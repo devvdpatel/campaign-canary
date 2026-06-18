@@ -1,0 +1,80 @@
+name: Deploy dbt docs
+
+# On every push to main: regenerate the synthetic data, rebuild the warehouse,
+# generate the dbt documentation site (model + column descriptions, lineage graph,
+# test coverage), and publish it to GitHub Pages as a single self-contained page.
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-docs:
+    name: Generate docs site
+    runs-on: ubuntu-latest
+    env:
+      DBT_PROFILES_DIR: ${{ github.workspace }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Generate synthetic landing data
+        run: python ingestion/generate_synthetic_ads.py
+
+      - name: Install dbt packages
+        run: dbt deps
+
+      - name: Build models (populates the catalog for docs)
+        run: dbt build
+
+      - name: Generate static docs site
+        run: dbt docs generate --static
+
+      - name: Assemble Pages site
+        run: |
+          mkdir -p site
+          cp target/static_index.html site/index.html
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    name: Publish to GitHub Pages
+    needs: build-docs
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

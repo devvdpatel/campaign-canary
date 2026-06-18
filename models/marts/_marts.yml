@@ -1,0 +1,150 @@
+version: 2
+
+# Marts layer: conformed star schema. Dimensions (dim_channel, dim_campaign) +
+# facts (fct_ad_performance, fct_subscription_attribution) + the executive report
+# (rpt_blended_cac). Tests here assert keys are unique, foreign keys resolve, and
+# measures are sane.
+
+models:
+  - name: dim_channel
+    description: One row per acquisition channel (ad platform) with display metadata.
+    columns:
+      - name: channel_key
+        description: Surrogate key (md5 of channel).
+        data_tests: [not_null, unique]
+      - name: channel
+        data_tests:
+          - not_null
+          - unique
+          - accepted_values:
+              arguments: {values: ['meta', 'google', 'tiktok']}
+      - name: channel_display_name
+        data_tests: [not_null]
+      - name: native_attribution_window
+        data_tests: [not_null]
+
+  - name: dim_campaign
+    description: One row per campaign across all platforms, with conformed name + product.
+    columns:
+      - name: campaign_key
+        description: Surrogate key (md5 of channel + platform_campaign_id).
+        data_tests: [not_null, unique]
+      - name: channel_key
+        description: FK to dim_channel.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_channel')
+                field: channel_key
+      - name: channel
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: ['meta', 'google', 'tiktok']}
+      - name: platform_campaign_id
+        data_tests: [not_null]
+      - name: product
+        description: Promoted product parsed from the campaign name.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: ['Pluto TV', 'Paramount+', 'Other']}
+
+  - name: fct_ad_performance
+    description: >
+      Conformed daily ad performance across all platforms (spend in USD). Grain:
+      one row per (channel, campaign, ad_date).
+    columns:
+      - name: ad_performance_key
+        description: Surrogate key (channel + campaign + ad_date) — the grain.
+        data_tests: [not_null, unique]
+      - name: campaign_key
+        description: FK to dim_campaign.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_campaign')
+                field: campaign_key
+      - name: channel_key
+        description: FK to dim_channel.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_channel')
+                field: channel_key
+      - name: ad_date
+        data_tests: [not_null]
+      - name: spend_usd
+        description: Spend in USD (normalized across platforms in staging).
+        data_tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: 0, max_value: 100000}
+      - name: impressions
+        data_tests: [not_null]
+      - name: clicks
+        data_tests: [not_null]
+      - name: platform_conversions
+        data_tests: [not_null]
+
+  - name: fct_subscription_attribution
+    description: >
+      Actual new paid subscriptions per (channel, day) from the internal source of
+      truth — the denominator for blended CAC.
+    columns:
+      - name: subscription_attribution_key
+        description: Surrogate key (channel + subscription_date) — the grain.
+        data_tests: [not_null, unique]
+      - name: channel_key
+        description: FK to dim_channel.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_channel')
+                field: channel_key
+      - name: subscription_date
+        data_tests: [not_null]
+      - name: new_paid_subscriptions
+        data_tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: 0, max_value: 100000}
+
+  - name: rpt_blended_cac
+    description: >
+      Executive report: blended CAC (spend / actual new paid subs) per channel/day,
+      plus a 7-day rolling CAC. The table the dashboards and Claude assistant read
+      first; the injected TikTok discrepancy appears here as a CAC spike on
+      2026-06-13..15.
+    columns:
+      - name: blended_cac_key
+        description: Surrogate key (channel + activity_date) — the grain.
+        data_tests: [not_null, unique]
+      - name: channel_key
+        description: FK to dim_channel.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_channel')
+                field: channel_key
+      - name: channel
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: ['meta', 'google', 'tiktok']}
+      - name: activity_date
+        data_tests: [not_null]
+      - name: spend_usd
+        data_tests: [not_null]
+      - name: new_paid_subscriptions
+        data_tests: [not_null]
+      - name: blended_cac_usd
+        description: spend_usd / new_paid_subscriptions (null on zero-sub days).
+        # NOTE: bounds are enforced by the singular reconciliation test
+        # assert_blended_cac_within_bounds (warn by default), not here, so the
+        # injected spike is observable rather than failing the column test.

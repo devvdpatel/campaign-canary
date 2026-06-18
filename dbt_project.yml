@@ -1,0 +1,51 @@
+name: 'marketing_ops'
+version: '1.0.0'
+config-version: 2
+
+# This setting configures which "profile" dbt uses for this project.
+profile: 'marketing_ops'
+
+# These configurations specify where dbt should look for different types of files.
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:         # directories to be removed by `dbt clean`
+  - "target"
+  - "dbt_packages"
+
+# Project variables
+#   strict_reconciliation: when false (default), the cross-source reconciliation
+#   tests WARN and log the injected discrepancy without failing `dbt build`, so CI
+#   stays green while the anomaly remains visible to the monitor / assistant /
+#   dashboard. Set true (or pass --vars 'strict_reconciliation: true') to make the
+#   reconciliation tests ERROR on the discrepancy — the "block the merge" behavior.
+vars:
+  strict_reconciliation: false
+  # tolerance for platform-reported spend vs finance billing (fractional)
+  spend_recon_tolerance: 0.01
+  # a day's platform-claimed conversions are suspicious above this multiple of actual paid subs
+  conversion_inflation_multiple: 5.0
+  # sane blended-CAC bounds, USD per subscription
+  cac_floor_usd: 1.0
+  cac_ceiling_usd: 500.0
+
+# Materialization defaults by layer:
+#   staging -> views (cheap, always reflect latest landing data)
+#   marts   -> tables (materialized, query-friendly for BI/analytics)
+models:
+  marketing_ops:
+    staging:
+      +materialized: view
+      +schema: staging
+    marts:
+      +materialized: table
+      +schema: marts
+
+# Seeds (the committed synthetic finance-billing CSV) live in their own schema.
+seeds:
+  marketing_ops:
+    +schema: raw

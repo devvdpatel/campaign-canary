@@ -1,0 +1,20 @@
+# Main environment: dbt + the synthetic generator + anomaly monitor + Claude
+# triage assistant.  Install with:  .venv/bin/pip install -r requirements.txt
+#
+# Exact pins so pip resolves fast on Python 3.9 (open ranges made pip backtrack
+# for minutes). dbt-duckdb pulls a compatible duckdb itself.
+#
+# NOTE: Streamlit is intentionally NOT here. dbt-core 1.10 requires protobuf>=6
+# while Streamlit requires protobuf<6 — an unresolvable conflict in one venv. The
+# dashboard therefore lives in its own environment; see
+# reporting/requirements-streamlit.txt. (The Streamlit app is a separate process
+# that only reads the DuckDB file, so isolating it is cleaner anyway.)
+dbt-core==1.10.22
+dbt-duckdb==1.10.0
+pandas==2.2.3
+numpy==2.0.2
+anthropic==0.69.0
+python-dotenv==1.0.1
+
+# BigQuery continuation (uncomment when porting to BigQuery):
+# dbt-bigquery==1.10.0

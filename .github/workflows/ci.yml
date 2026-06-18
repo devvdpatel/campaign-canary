@@ -1,0 +1,47 @@
+name: dbt CI
+
+# Runs the whole warehouse on every push and pull request.
+# `dbt build` runs all models AND all data tests in dependency order. The
+# cross-source reconciliation tests WARN (not error) by default so CI stays green
+# while the injected discrepancy stays visible; set strict_reconciliation: true to
+# make them block the merge.
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: dbt build + test (DuckDB)
+    runs-on: ubuntu-latest
+    env:
+      DBT_PROFILES_DIR: ${{ github.workspace }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Generate synthetic landing data
+        # Landing data is gitignored and regenerated deterministically, so CI must
+        # create it before the staging models can read it.
+        run: python ingestion/generate_synthetic_ads.py
+
+      - name: Install dbt packages
+        run: dbt deps
+
+      - name: Build models and run all data tests
+        run: dbt build

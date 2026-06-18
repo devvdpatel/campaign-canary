@@ -1,0 +1,133 @@
+version: 2
+
+# Staging layer: one cleaned, conformed row per source. Each platform lands with
+# its OWN schema; staging renames to snake_case, casts types, normalizes spend to
+# USD, and tags the channel + attribution window. Data-quality tests here catch
+# bad source data before it reaches the marts.
+
+models:
+  - name: stg_meta
+    description: >
+      Conformed Meta Ads "Insights" rows (spend in USD, 7-day-click attribution),
+      one row per (campaign, ad_date). Read from the partitioned landing CSVs.
+    columns:
+      - name: channel
+        description: Constant 'meta'.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['meta']
+      - name: ad_date
+        description: The day the spend/performance occurred.
+        data_tests: [not_null]
+      - name: platform_campaign_id
+        description: Meta's numeric campaign id (as text).
+        data_tests: [not_null]
+      - name: spend_usd
+        description: Spend in USD as reported by Meta.
+        data_tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments:
+                min_value: 0
+                max_value: 100000
+      - name: impressions
+        data_tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: 0, max_value: 100000000}
+      - name: clicks
+        data_tests: [not_null]
+      - name: platform_conversions
+        description: Conversions Meta attributes (7-day click).
+        data_tests: [not_null]
+      - name: attribution_window
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['7d_click']
+
+  - name: stg_google
+    description: >
+      Conformed Google Ads rows (cost converted from micros to USD; fractional
+      last-click conversions), one row per (campaign, ad_date).
+    columns:
+      - name: channel
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: ['google']}
+      - name: ad_date
+        data_tests: [not_null]
+      - name: platform_campaign_id
+        data_tests: [not_null]
+      - name: spend_usd
+        description: Cost in USD (metrics_cost_micros / 1e6).
+        data_tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: 0, max_value: 100000}
+      - name: platform_conversions
+        description: Fractional conversions (Google reports decimals).
+        data_tests: [not_null]
+      - name: attribution_window
+        data_tests:
+          - accepted_values:
+              arguments: {values: ['LAST_CLICK']}
+
+  - name: stg_tiktok
+    description: >
+      Conformed TikTok rows (spend converted from local EUR to USD via fx_rate;
+      28-day-click attribution), one row per (campaign, ad_date). This source
+      carries the documented injected discrepancy (tt_summer_pluto double-counted
+      2026-06-13..15); staging faithfully reflects what TikTok reported.
+    columns:
+      - name: channel
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: ['tiktok']}
+      - name: ad_date
+        data_tests: [not_null]
+      - name: platform_campaign_id
+        data_tests: [not_null]
+      - name: fx_rate_to_usd
+        description: EUR->USD conversion rate supplied by TikTok.
+        data_tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: 0.5, max_value: 2.0}
+      - name: spend_usd
+        description: Spend converted to USD (spend_local * fx_rate_to_usd).
+        data_tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: 0, max_value: 100000}
+      - name: platform_conversions
+        data_tests: [not_null]
+      - name: attribution_window
+        data_tests:
+          - accepted_values:
+              arguments: {values: ['28d_click']}
+
+  - name: stg_subscriptions
+    description: >
+      Internal source of truth: actual new paid subscriptions per (channel, day)
+      from the deduped billing system. Denominator for blended CAC.
+    columns:
+      - name: subscription_date
+        data_tests: [not_null]
+      - name: channel
+        description: Acquisition channel that drove the subscription.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['meta', 'google', 'tiktok']
+      - name: new_paid_subscriptions
+        description: Count of new paid subs (non-negative integer).
+        data_tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: 0, max_value: 100000}

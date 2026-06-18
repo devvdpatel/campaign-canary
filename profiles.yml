@@ -1,0 +1,25 @@
+# Project-local dbt profile (committed so CI runs without ~/.dbt setup).
+# Run dbt with `--profiles-dir .` or `export DBT_PROFILES_DIR=.`
+#
+# `dev` (default) is the local-first DuckDB target used for the MVP.
+# `bq` is the BigQuery continuation target — uncomment and fill in once Dev has a
+# GCP project and a service-account key at credentials/gcp-service-account.json
+# (the credentials/ dir is gitignored; the key is never committed).
+marketing_ops:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: dev.duckdb
+      threads: 4
+
+    # --- BigQuery continuation (see DESIGN.md) ---
+    # bq:
+    #   type: bigquery
+    #   method: service-account
+    #   keyfile: credentials/gcp-service-account.json
+    #   project: REPLACE_WITH_GCP_PROJECT_ID
+    #   dataset: marketing_ops
+    #   location: US
+    #   threads: 4
+    #   priority: interactive
