@@ -101,4 +101,4 @@ The generator injects one documented data-quality fault: **TikTok double-counts 
 - **Tableau Public** dashboard (the Streamlit view is the local interim).
 
 ---
-*Synthetic data only. Built with dbt, DuckDB, Python, and the Anthropic Claude API.*
+*Synthetic data only. Built with dbt, DuckDB, and Python. 
